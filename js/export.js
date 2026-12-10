@@ -1,7 +1,8 @@
 // Esportazione CSV e Excel (.xlsx nativo, generato senza librerie esterne).
 
-const HEADERS = ['Targa', 'Nome', 'Marca', 'Modello', 'Colore', 'Note', 'Luogo',
-  'Latitudine', 'Longitudine', 'Data registrazione', 'Ultima modifica', 'ID'];
+const HEADERS = ['Targa', 'Nome', 'Marca', 'Modello', 'Colore', 'Note', 'Indirizzo', 'Comune',
+  'Latitudine', 'Longitudine', 'Precisione GPS (m)', 'Data registrazione', 'Ultima modifica',
+  'Avvistamenti', 'Ultimo avvistamento', 'ID'];
 
 function fmt(ms) {
   const d = new Date(ms);
@@ -11,9 +12,11 @@ function fmt(ms) {
 
 function rows(cars) {
   return cars.map(c => [
-    c.plate, c.customName, c.brand, c.modelName, c.color, c.notes, c.place,
+    c.plate, c.customName, c.brand, c.modelName, c.color, c.notes, c.address || '', c.place,
     typeof c.lat === 'number' ? c.lat : null, typeof c.lon === 'number' ? c.lon : null,
-    fmt(c.createdAt), fmt(c.updatedAt), c.id
+    typeof c.acc === 'number' ? c.acc : null,
+    fmt(c.createdAt), fmt(c.updatedAt),
+    typeof c.seenCount === 'number' ? c.seenCount : 1, fmt(c.lastSeen || c.createdAt), c.id
   ]);
 }
 
@@ -22,7 +25,7 @@ function rows(cars) {
 export function toCSV(cars) {
   const esc = (v) => {
     if (v === null || v === undefined) return '';
-    if (typeof v === 'number') return v.toFixed(6).replace('.', ',');
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(6).replace('.', ',');
     const s = String(v);
     return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
