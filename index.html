@@ -38,7 +38,7 @@
           <input id="plate-input" class="plate-input" type="text" inputmode="text"
                  autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"
                  enterkeyhint="done" maxlength="20" placeholder="AB123CD" aria-describedby="home-hint">
-          <p id="home-hint" class="muted small center">Salvataggio automatico · Invio per salvare subito</p>
+          <p id="home-hint" class="muted small center">Scrivi la targa e premi Invio per salvarla</p>
         </form>
       </div>
     </section>
@@ -49,7 +49,7 @@
         <button class="icon-btn gear" type="button" aria-label="Impostazioni">⚙︎</button>
       </header>
       <div class="search-bar">
-        <input id="search-input" type="search" placeholder="Targa, nome, marca, note, luogo…"
+        <input id="search-input" type="search" placeholder="Targa, nome, marca, colore, via, note…"
                autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="search">
       </div>
       <div id="filters" class="filters"></div>
@@ -78,11 +78,24 @@
         </div>
       </div>
     </section>
+    <section id="view-map" class="view" aria-label="Mappa">
+      <header class="topbar">
+        <button id="map-fit" class="icon-btn" type="button" aria-label="Mostra tutte">⤢</button>
+        <h1>Mappa</h1>
+        <button class="icon-btn gear" type="button" aria-label="Impostazioni">⚙︎</button>
+      </header>
+      <p id="map-count" class="muted small center map-count"></p>
+      <div class="map-wrap">
+        <div id="archive-map"></div>
+        <div id="map-offline" class="map-offline" hidden>La mappa richiede la connessione a Internet.</div>
+      </div>
+    </section>
   </main>
 
   <nav class="tabbar" aria-label="Sezioni">
     <button data-view="home" class="active" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M12 9.5v5M9.5 12h5"/></svg></span>Inserisci</button>
     <button data-view="search" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></span>Ricerca</button>
+    <button data-view="map" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span>Mappa</button>
     <button data-view="archive" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></span>Archivio</button>
   </nav>
 
@@ -101,6 +114,30 @@
       <h1>Cronologia</h1><span></span>
     </header>
     <div class="scroll" id="history-body"></div>
+  </section>
+
+  <section id="panel-sightings" class="panel" aria-label="Avvistamenti">
+    <header class="topbar">
+      <button class="back-btn" type="button">‹ Scheda</button>
+      <h1>Avvistamenti</h1><span></span>
+    </header>
+    <div class="scroll" id="sightings-body"></div>
+  </section>
+
+  <section id="panel-map" class="panel" aria-label="Scegli il punto sulla mappa">
+    <header class="topbar">
+      <button class="back-btn" type="button">‹ Scheda</button>
+      <h1>Scegli il punto</h1><span></span>
+    </header>
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="crosshair" aria-hidden="true"></div>
+      <button id="map-locate" class="map-locate" type="button" aria-label="La mia posizione">📍</button>
+    </div>
+    <div class="map-bar">
+      <p id="map-address" class="small"></p>
+      <button id="map-use" class="btn primary big" type="button" disabled>Usa questo punto</button>
+    </div>
   </section>
 
   <section id="panel-settings" class="panel" aria-label="Impostazioni">
@@ -163,14 +200,11 @@
 
       <h2 class="section-label">Inserimento</h2>
       <div class="group">
-        <label class="row-item"><span>Salva dopo una pausa di</span>
-          <select id="autosave-delay">
-            <option value="1000">1 secondo</option><option value="1500">1,5 secondi</option>
-            <option value="2000">2 secondi</option><option value="3000">3 secondi</option>
-          </select></label>
+        <label class="row-item toggle"><span>Apri la scheda dopo il salvataggio</span><input id="open-after-save" type="checkbox"></label>
         <label class="row-item toggle"><span>Registra il luogo automaticamente</span><input id="auto-location" type="checkbox"></label>
+        <label class="row-item toggle"><span>Via e numero civico (OpenStreetMap)</span><input id="precise-address" type="checkbox"></label>
       </div>
-      <p class="footnote">Le targhe italiane complete (AA000AA) si salvano subito. Il luogo è calcolato sul dispositivo dall'elenco dei comuni italiani: la posizione non viene inviata a nessuno.</p>
+      <p class="footnote">La targa si salva solo quando premi Invio, dopo il controllo del formato (AA 123 AA). Se è già in archivio viene registrato un nuovo avvistamento (data, ora e luogo). Il comune è calcolato sul dispositivo. Per la via vengono inviate a OpenStreetMap solo le coordinate del punto (nessun altro dato); se la disattivi, la posizione non lascia il dispositivo. La mappa usa anch'essa OpenStreetMap.</p>
 
       <p class="footnote center" id="version-info"></p>
     </div>
@@ -201,6 +235,5 @@
     </div>
   </div>
 
-  <datalist id="color-list"></datalist>
 </body>
 </html>

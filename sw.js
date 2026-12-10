@@ -1,9 +1,10 @@
 // Service worker: l'app si apre all'istante anche senza Internet.
 // Quando pubblichi una nuova versione dei file, aumenta VERSION.
-const VERSION = 'targhe-v1.0.0';
+const VERSION = 'targhe-v1.2.0';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'comuni.json',
   'js/app.js', 'js/core.js', 'js/db.js', 'js/sync.js', 'js/export.js', 'js/location.js', 'js/lock.js',
+  'js/vehicles.js', 'js/map.js', 'vendor/leaflet.js', 'vendor/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 
