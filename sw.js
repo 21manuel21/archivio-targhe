@@ -1,6 +1,6 @@
 // Service worker: l'app si apre all'istante anche senza Internet.
 // Quando pubblichi una nuova versione dei file, aumenta VERSION.
-const VERSION = 'targhe-v1.2.1';
+const VERSION = 'targhe-v1.3.0';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'comuni.json',
   'js/app.js', 'js/core.js', 'js/db.js', 'js/sync.js', 'js/export.js', 'js/location.js', 'js/lock.js',
