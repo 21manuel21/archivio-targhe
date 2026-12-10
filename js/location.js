@@ -42,20 +42,21 @@ export async function comuniNames() {
 export function getBestPosition({ maxWait = 9000, target = 15 } = {}) {
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) return reject(Object.assign(new Error('unsupported'), { code: 0 }));
-    let best = null, done = false, watch = null;
+    let best = null, done = false, watch = null, lastErr = null;
     const finish = (err) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       if (watch !== null) navigator.geolocation.clearWatch(watch);
-      if (best) resolve(best); else reject(err || Object.assign(new Error('timeout'), { code: 3 }));
+      if (best) resolve(best); else reject(err || lastErr || Object.assign(new Error('timeout'), { code: 3 }));
     };
     const timer = setTimeout(() => finish(), maxWait);
     watch = navigator.geolocation.watchPosition((pos) => {
       if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
       if (pos.coords.accuracy <= target) finish();
     }, (err) => {
-      if (err.code === 1 || !best) finish(err);      // permesso negato: inutile aspettare
+      if (err.code === 1) finish(err);      // permesso negato: inutile aspettare. Altri errori sono spesso momentanei:
+      else lastErr = err;                   // si continua ad ascoltare fino allo scadere del tempo
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: maxWait });
   });
 }

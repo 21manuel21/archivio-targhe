@@ -11,7 +11,7 @@ import { currentPlace, describePoint, reverseGeocode, comuniNames, mapsLink, get
 import { showMap, centerMap, showAccuracy, mapCenter, showArchiveMap, fitAll, closeArchivePopup } from './map.js';
 import { lock } from './lock.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 
 // ───────────────────────── Utilità DOM ─────────────────────────
 
@@ -194,7 +194,7 @@ function updateHint() {
   plateInput.classList.toggle('dup', !!existing);
   hint.className = 'small center ' + (existing ? 'warn' : chk.ok ? 'ok-text' : chk.msg && !/^Manca/.test(chk.msg) ? 'bad-text' : 'muted');
   hint.textContent = !key ? 'Scrivi la targa e premi Invio per salvarla'
-    : existing ? `Già in archivio (vista ${archive.sightings(existing.id).length + 1} volte) · Invio = nuovo avvistamento`
+    : existing ? `Già in archivio (${timesSeen(archive.sightings(existing.id).length + 1)}) · Invio = nuovo avvistamento`
     : chk.ok ? '✓ Targa valida · premi Invio per salvare'
     : chk.msg;
 }
@@ -272,6 +272,7 @@ async function recordSighting(car) {
   }
 }
 
+const timesSeen = (n) => n === 1 ? 'vista 1 volta' : `vista ${n} volte`;
 const placeText = (car) => [car.address, car.place].filter(Boolean).join(', ');
 
 async function acquireLocation(carId) {
@@ -294,20 +295,22 @@ let fillingAddresses = false;
 async function fillMissingAddresses() {
   if (fillingAddresses || !preciseAddress() || !navigator.onLine || dbError) return;
   fillingAddresses = true;
+  let budget = 30;                   // al massimo 30 richieste per giro (una al secondo); il resto al giro dopo
   try {
     for (const c of archive.activeCars()) {
       if (c.address || c.placeIsManual || c.lat === null || c.lat === undefined || addressTried.has(c.id)) continue;
-      if (addressTried.size >= 40) break;
+      if (budget-- <= 0) return;
       const r = await reverseGeocode(c.lat, c.lon);
-      if (!r) break;                 // rete o servizio non disponibili: si riprova al prossimo giro
+      if (!r) return;                // rete o servizio non disponibili: si riprova al prossimo giro
       addressTried.add(c.id);
       if (archive.setLocation(c.id, { address: r.address, place: r.place || undefined }, true)) await commit();
     }
     for (const e of Object.values(archive.state.history)) {
       if (e.field !== 'sighting' || e.deleted || e.address || typeof e.lat !== 'number' || addressTried.has(e.id)) continue;
-      if (!archive.get(e.carId) || addressTried.size >= 40) continue;
+      if (!archive.get(e.carId)) continue;
+      if (budget-- <= 0) return;
       const r = await reverseGeocode(e.lat, e.lon);
-      if (!r) break;
+      if (!r) return;
       addressTried.add(e.id);
       if (archive.setSightingLocation(e.id, { address: r.address, place: r.place || e.place })) await commit();
     }
@@ -380,6 +383,17 @@ function renderFilters(cars) {
   box.replaceChildren(...chips);
 }
 
+/** Vie e comuni degli avvistamenti, per trovarli con la ricerca: Map(id auto → testo). */
+function sightingPlaces() {
+  const m = new Map();
+  for (const e of Object.values(archive.state.history)) {
+    if (e.field !== 'sighting' || e.deleted) continue;
+    const t = [e.address, e.place].filter(Boolean).join(' ');
+    if (t) m.set(e.carId, (m.get(e.carId) || '') + ' ' + t);
+  }
+  return m;
+}
+
 function renderSearch() {
   const cars = archive.activeCars();
   renderFilters(cars);
@@ -392,7 +406,8 @@ function renderSearch() {
         : 'Le targhe inserite compariranno qui.'));
     return;
   }
-  const results = sortCars(filterCars(cars, searchState.text, searchState.sel), 'createdDesc');
+  const extra = sightingPlaces();
+  const results = sortCars(filterCars(cars, searchState.text, searchState.sel, (c) => extra.get(c.id)), 'createdDesc');
   count.textContent = results.length === 1 ? '1 risultato' : `${results.length} risultati`;
   const shown = results.slice(0, 300);
   list.replaceChildren(...shown.map(carRow));
@@ -601,6 +616,11 @@ function attachSuggestions(input, field) {
     if (!car) return;
     const exact = candidates(field, car, input.value).find(it => it.value && fold(it.value) === fold(input.value));
     if (exact && exact.value !== input.value.trim()) { input.value = exact.value; setField(field, exact.value); }
+    if (exact?.brand && !car.brand.trim()) {
+      setField('brand', exact.brand);
+      const b = $('[data-field="brand"]', $('#detail-body'));
+      if (b) b.value = exact.brand;
+    }
   });
   return box;
 }
@@ -737,7 +757,9 @@ async function useCurrentLocation() {
 /** Salva un luogo scelto dall'utente (GPS o mappa) e aggiorna la scheda. */
 async function applyLocation(id, loc) {
   const data = { lat: loc.lat, lon: loc.lon, acc: loc.acc ?? null, place: loc.place };
-  if (loc.addressResolved || !preciseAddress()) data.address = loc.address || '';
+  // La via del punto precedente non vale più: se quella nuova non è disponibile resta vuota e si completa dopo.
+  data.address = loc.addressResolved ? (loc.address || '') : '';
+  addressTried.delete(id);
   archive.setLocation(id, data, false);
   const car = archive.get(id);
   // Via non trovata perché offline: resta da completare in automatico.
@@ -802,7 +824,9 @@ $('#map-use').addEventListener('click', async () => {
   if (!mapPoint || !id) return;
   const point = mapPoint;
   closePanel();
-  await applyLocation(id, { ...point, acc: null });
+  const car = archive.get(id);
+  const same = car && typeof car.lat === 'number' && Math.abs(car.lat - point.lat) < 1e-6 && Math.abs(car.lon - point.lon) < 1e-6;
+  await applyLocation(id, { ...point, acc: same ? car.acc : null });
   showBanner({ msg: 'Luogo aggiornato', note: [point.address, point.place].filter(Boolean).join(', ') });
 });
 
@@ -1119,7 +1143,7 @@ $('#import-file').addEventListener('change', async (e) => {
     archive.replaceState(mergeStates(archive.state, incoming));
     archive.mergeDuplicates();
     await commit();
-    showBanner({ msg: 'Backup unito', note: `${archive.activeCars().length - before} automobili aggiunte` });
+    showBanner({ msg: 'Backup unito', note: ((n) => n === 1 ? '1 automobile aggiunta' : `${n} automobili aggiunte`)(archive.activeCars().length - before) });
   } catch (err) {
     showBanner({ error: true, msg: 'Ripristino non riuscito', note: err.message || String(err) });
   }

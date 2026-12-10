@@ -358,7 +358,9 @@ export class Archive {
     const last = this.historyFor(carId)[0];
     if (last && last.field === field && now - last.date < HISTORY_COALESCE_MS) {
       if (last.old === value) {
-        delete this.state.history[last.id];        // tornati al valore di partenza
+        // Tornati al valore di partenza: la voce viene annullata ovunque (lapide, non cancellazione,
+        // altrimenti la sincronizzazione la riporterebbe dagli altri dispositivi).
+        Object.assign(last, { deleted: true, updatedAt: Math.max(last.updatedAt + 1, now) });
       } else {
         last.new = value;
         last.date = now;
@@ -460,7 +462,7 @@ export function deserialize(text) {
 
 // ───────────────────────── Ricerca, filtri, ordinamento ─────────────────────────
 
-export function matches(car, text, selections = {}) {
+export function matches(car, text, selections = {}, extra = '') {
   for (const [field, value] of Object.entries(selections)) {
     if (value && fold(car[field]) !== fold(value)) return false;
   }
@@ -471,7 +473,7 @@ export function matches(car, text, selections = {}) {
   if (qk && car.plateKey.includes(qk)) return true;
   // Ogni parola cercata deve comparire da qualche parte, in qualsiasi ordine:
   // "Rossi Mario" trova "Mario Rossi", "panda rossa" trova Fiat Panda di colore Rossa.
-  const hay = FIELDS.map(f => fold(car[f])).join(' \n ');
+  const hay = FIELDS.map(f => fold(car[f])).join(' \n ') + ' \n ' + fold(extra);
   return q.split(/\s+/).every(word => {
     if (hay.includes(word)) return true;
     const wk = plateKey(word);
@@ -531,9 +533,9 @@ export function valueCounts(cars, field, filter = null) {
   return m;
 }
 
-export function filterCars(cars, text, selections) {
+export function filterCars(cars, text, selections, extraText = null) {
   const active = text.trim() || Object.values(selections || {}).some(Boolean);
-  return active ? cars.filter(c => matches(c, text, selections)) : cars;
+  return active ? cars.filter(c => matches(c, text, selections, extraText?.(c) || '')) : cars;
 }
 
 export function distinctValues(cars, field) {

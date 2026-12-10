@@ -26,8 +26,9 @@ export function toCSV(cars) {
   const esc = (v) => {
     if (v === null || v === undefined) return '';
     if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(6).replace('.', ',');
-    const s = String(v);
-    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    let s = String(v);
+    if (/^[=+\-@]/.test(s)) s = '\t' + s;          // "- graffio", "+39…": testo, non formula di Excel
+    return /[;"\r\n\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   const lines = [HEADERS, ...rows(cars)].map(r => r.map(esc).join(';'));
   const text = '﻿' + lines.join('\r\n') + '\r\n';
