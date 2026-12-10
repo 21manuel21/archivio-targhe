@@ -7,11 +7,11 @@ import { BRANDS, BRAND_NAMES } from './vehicles.js';
 import { LocalDB, requestPersistentStorage } from './db.js';
 import { GitHubRemote, SyncEngine } from './sync.js';
 import { toCSV, toXLSX, exportFileName } from './export.js';
-import { currentPlace, describePoint, reverseGeocode, comuniNames, mapsLink, getBestPosition } from './location.js';
+import { currentPlace, describePoint, reverseGeocode, comuniNames, mapsLink, getBestPosition, isAtHome } from './location.js';
 import { showMap, centerMap, showAccuracy, mapCenter, showArchiveMap, fitAll, closeArchivePopup } from './map.js';
 import { lock } from './lock.js';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 
 // ───────────────────────── Utilità DOM ─────────────────────────
 
@@ -59,6 +59,9 @@ const preciseAddress = () => prefs.get('preciseAddress', true);
 const openAfterSave = () => prefs.get('openAfterSave', true);
 const autoLocation = () => prefs.get('autoLocation', true);
 const lockInterval = () => prefs.get('lockInterval', 60);
+/** Posizione di casa { lat, lon, r }: solo su questo dispositivo, mai sincronizzata né inviata. */
+const homeZone = () => prefs.get('home', null);
+const HOME_NOTE = '🏠 Vicino a casa: luogo non registrato';
 
 // ───────────────────────── Dati ─────────────────────────
 
@@ -263,8 +266,11 @@ async function recordSighting(car) {
   });
   focusPlate();
   if (!autoLocation()) return;
-  const loc = await currentPlace({ precise: preciseAddress() });
-  if (loc.error) return;
+  const loc = await currentPlace({ precise: preciseAddress(), home: homeZone() });
+  if (loc.error) {
+    if (loc.error === 'home' && bannerCarId === car.id) $('#banner-note').textContent = `${n}° avvistamento · ${HOME_NOTE}`;
+    return;
+  }
   const { lat, lon, acc, place, address } = loc;
   if (archive.setSightingLocation(e.id, { lat, lon, acc, place, address })) await commit();
   if (bannerCarId === car.id && $('#banner-note')) {
@@ -276,12 +282,13 @@ const timesSeen = (n) => n === 1 ? 'vista 1 volta' : `vista ${n} volte`;
 const placeText = (car) => [car.address, car.place].filter(Boolean).join(', ');
 
 async function acquireLocation(carId) {
-  const loc = await currentPlace({ precise: preciseAddress() });
+  const loc = await currentPlace({ precise: preciseAddress(), home: homeZone() });
   if (loc.error) {
     if (bannerCarId === carId) {
-      $('#banner-note').textContent = loc.error === 'denied'
+      $('#banner-note').textContent = loc.error === 'home' ? HOME_NOTE : loc.error === 'denied'
         ? 'Posizione non autorizzata: luogo da inserire a mano' : 'Luogo non disponibile';
     }
+    if (loc.error === 'home' && detailId === carId && $('#place-status')) $('#place-status').textContent = HOME_NOTE + '. Puoi aggiungerlo a mano se vuoi.';
     return;
   }
   if (archive.setLocation(carId, loc, true)) await commit();
@@ -1034,6 +1041,7 @@ async function renderSettings() {
   $('#precise-address').checked = preciseAddress();
   $('#open-after-save').checked = openAfterSave();
   $('#auto-location').checked = autoLocation();
+  renderHome();
   $('#version-info').textContent = `Versione ${APP_VERSION} · ${isStandalone ? 'app installata' : 'nel browser'}`;
 }
 
@@ -1086,6 +1094,44 @@ $('#btn-cfg-remove').addEventListener('click', async () => {
 $('#open-after-save').addEventListener('change', (e) => prefs.set('openAfterSave', e.target.checked));
 $('#precise-address').addEventListener('change', (e) => { prefs.set('preciseAddress', e.target.checked); if (e.target.checked) fillMissingAddresses(); });
 $('#auto-location').addEventListener('change', (e) => prefs.set('autoLocation', e.target.checked));
+function renderHome() {
+  const home = homeZone();
+  $('#home-status').textContent = home ? `Impostata${home.acc ? ` (±${home.acc} m)` : ''}` : 'Non impostata';
+  $('#home-radius').value = String(home?.r || prefs.get('homeRadius', 150));
+  $('#btn-home-remove').hidden = !home;
+  $('#btn-home-set').textContent = home ? '🏠 Sono a casa: aggiorna la posizione' : '🏠 Sono a casa: imposta questa posizione';
+}
+$('#home-radius').addEventListener('change', (e) => {
+  const r = Number(e.target.value);
+  prefs.set('homeRadius', r);
+  const home = homeZone();
+  if (home) prefs.set('home', { ...home, r });
+});
+$('#btn-home-set').addEventListener('click', async () => {
+  const btn = $('#btn-home-set'), msg = $('#home-msg');
+  btn.disabled = true; btn.textContent = 'Rilevamento preciso in corso…';
+  try {
+    const p = await getBestPosition({ maxWait: 12000, target: 10 });
+    const home = { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6),
+      acc: Math.round(p.coords.accuracy), r: Number($('#home-radius').value) || 150 };
+    prefs.set('home', home);
+    msg.textContent = `Casa impostata (precisione ±${home.acc} m). Entro ${home.r} m da qui il luogo non viene registrato.` +
+      (home.acc > 50 ? ' La precisione è bassa: se puoi, riprova vicino a una finestra o all\'aperto.' : '');
+  } catch (e) {
+    msg.textContent = e?.code === 1 ? 'Accesso alla posizione negato: consentilo in Impostazioni › Privacy › Localizzazione.' : 'Posizione non disponibile ora: riprova tra poco.';
+  }
+  btn.disabled = false;
+  renderHome();
+});
+$('#btn-home-remove').addEventListener('click', async () => {
+  const c = await ask({ title: 'Rimuovere la posizione di casa?', message: 'Da ora il luogo verrà registrato anche vicino a casa.',
+    buttons: [{ label: 'Rimuovi', value: 'yes', role: 'danger' }, { label: 'Annulla', value: 'no' }] });
+  if (c !== 'yes') return;
+  localStorage.removeItem('pref.home');
+  $('#home-msg').textContent = 'Posizione di casa rimossa.';
+  renderHome();
+});
+
 $('#lock-interval').addEventListener('change', (e) => prefs.set('lockInterval', Number(e.target.value)));
 
 $('#lock-toggle').addEventListener('change', async (e) => {

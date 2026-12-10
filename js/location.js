@@ -110,11 +110,30 @@ export async function reverseGeocode(lat, lon, { timeout = 8000 } = {}) {
   });
 }
 
+/** Distanza in metri tra due punti (formula dell'emisenoverso). */
+export function distanceM(lat1, lon1, lat2, lon2) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/**
+ * true se il punto è nella zona di casa. Si tiene conto anche dell'incertezza del GPS
+ * (fino a 150 m): nel dubbio il punto è considerato "a casa" e non viene registrato.
+ * home = { lat, lon, r } (r = raggio in metri)
+ */
+export function isAtHome(home, lat, lon, acc = 0) {
+  if (!home || typeof home.lat !== 'number' || typeof home.lon !== 'number') return false;
+  return distanceM(home.lat, home.lon, lat, lon) <= (home.r || 100) + Math.min(Math.max(acc || 0, 0), 150);
+}
+
 /**
  * Luogo completo dalla posizione attuale.
- * @returns {{place, address, lat, lon, acc, addressResolved} | {error: 'denied'|'unavailable'}}
+ * Con `home` impostata, un punto vicino a casa restituisce {error: 'home'} senza alcuna richiesta di rete.
+ * @returns {{place, address, lat, lon, acc, addressResolved} | {error: 'denied'|'unavailable'|'home'}}
  */
-export async function currentPlace({ precise = true } = {}) {
+export async function currentPlace({ precise = true, home = null } = {}) {
   let pos;
   try {
     pos = await getBestPosition();
@@ -124,6 +143,7 @@ export async function currentPlace({ precise = true } = {}) {
   const lat = +pos.coords.latitude.toFixed(6);
   const lon = +pos.coords.longitude.toFixed(6);
   const acc = Math.round(pos.coords.accuracy);
+  if (isAtHome(home, lat, lon, acc)) return { error: 'home' };
   return { lat, lon, acc, ...(await describePoint(lat, lon, precise)) };
 }
 
