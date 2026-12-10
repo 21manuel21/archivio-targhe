@@ -1,6 +1,6 @@
 // Service worker: l'app si apre all'istante anche senza Internet.
 // Quando pubblichi una nuova versione dei file, aumenta VERSION.
-const VERSION = 'targhe-v1.2.0';
+const VERSION = 'targhe-v1.2.1';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'comuni.json',
   'js/app.js', 'js/core.js', 'js/db.js', 'js/sync.js', 'js/export.js', 'js/location.js', 'js/lock.js',
@@ -9,7 +9,17 @@ const FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // Ogni file viene scaricato fresco (senza cache del browser né del CDN di GitHub Pages),
+  // così la copia offline non mescola mai file di versioni diverse.
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    await Promise.all(FILES.map(async (f) => {
+      const res = await fetch(new Request(`${f}${f.includes('?') ? '&' : '?'}v=${VERSION}`, { cache: 'reload' }));
+      if (!res.ok) throw new Error(`${f}: ${res.status}`);
+      await cache.put(f, res);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
