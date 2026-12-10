@@ -257,6 +257,42 @@ export class Archive {
     return true;
   }
 
+  /**
+   * Toglie completamente il luogo di un'auto: via, comune, coordinate e precisione.
+   * Anche le voci di cronologia con vie e comuni precedenti vengono annullate (lapide),
+   * così il luogo sparisce ovunque, anche sugli altri dispositivi dopo la sincronizzazione.
+   */
+  clearLocation(id, now = Date.now()) {
+    const car = this.get(id);
+    if (!car) return false;
+    let changed = false;
+    for (const f of ['place', 'address']) {
+      if (car[f]) { car[f] = ''; changed = true; }
+      car.ft[f] = Math.max((car.ft[f] || 0) + 1, now);
+    }
+    for (const k of ['lat', 'lon', 'acc']) if (car[k] !== null) { car[k] = null; changed = true; }
+    car.placeIsManual = true;                         // il rilevamento automatico non lo rimette
+    for (const e of Object.values(this.state.history)) {
+      if (e.carId !== id || e.deleted || (e.field !== 'place' && e.field !== 'address')) continue;
+      Object.assign(e, { deleted: true, updatedAt: Math.max(e.updatedAt + 1, now) });
+      this.changes.history.add(e.id);
+      changed = true;
+    }
+    car.updatedAt = Math.max(car.updatedAt, now);
+    this.changes.cars.add(id);
+    return changed;
+  }
+
+  /** Toglie il luogo da un avvistamento (resta la data). */
+  clearSightingLocation(entryId, now = Date.now()) {
+    const e = this.state.history[entryId];
+    if (!e || e.deleted || e.field !== 'sighting') return false;
+    if (!e.place && !e.address && e.lat == null) return false;
+    Object.assign(e, { place: '', address: '', lat: null, lon: null, acc: null, new: '', updatedAt: Math.max(e.updatedAt + 1, now) });
+    this.changes.history.add(e.id);
+    return true;
+  }
+
   /** Annulla un avvistamento (lapide, così l'annullamento arriva anche agli altri dispositivi). */
   removeSighting(entryId, now = Date.now()) {
     const e = this.state.history[entryId];

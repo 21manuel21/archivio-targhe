@@ -11,7 +11,7 @@ import { currentPlace, describePoint, reverseGeocode, comuniNames, mapsLink, get
 import { showMap, centerMap, showAccuracy, mapCenter, showArchiveMap, fitAll, closeArchivePopup } from './map.js';
 import { lock } from './lock.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 // ───────────────────────── Utilità DOM ─────────────────────────
 
@@ -688,7 +688,8 @@ function renderDetail(justSaved = false) {
       h('div', { class: 'row-item' }, h('span', {}, 'Punto GPS'), h('span', { id: 'd-coords' })),
       h('button', { class: 'row-btn', type: 'button', id: 'btn-locate', onclick: useCurrentLocation }, '📍 Usa posizione attuale'),
       h('button', { class: 'row-btn', type: 'button', onclick: openMapPicker }, '🗺️ Scegli il punto sulla mappa'),
-      h('a', { class: 'row-btn', id: 'd-maps', target: '_blank', rel: 'noopener' }, 'Apri in Mappe ›')),
+      h('a', { class: 'row-btn', id: 'd-maps', target: '_blank', rel: 'noopener' }, 'Apri in Mappe ›'),
+      h('button', { class: 'row-btn danger', type: 'button', id: 'btn-clear-place', onclick: clearCurrentPlace }, 'Rimuovi luogo')),
     placeStatus,
     h('h2', { class: 'section-label' }, 'Informazioni'),
     h('div', { class: 'group' },
@@ -719,6 +720,7 @@ function updatePlaceInfo() {
   const has = typeof car.lat === 'number' && typeof car.lon === 'number';
   coords.textContent = has ? `${car.lat.toFixed(5)}, ${car.lon.toFixed(5)}${car.acc ? ` · ±${car.acc} m` : ''}` : 'non registrato';
   link.hidden = !has;
+  const clr = $('#btn-clear-place'); if (clr) clr.hidden = !has && !car.place && !car.address;
   if (has) link.href = mapsLink(car.lat, car.lon, car.plate, isIOS);
   if (status.dataset.busy) return;
   status.textContent = !has ? 'Nessun punto registrato: usa la posizione attuale o sceglilo sulla mappa. Via e comune si possono sempre scrivere a mano.'
@@ -741,6 +743,19 @@ function refreshDetailInPlace() {
   const upd = $('#d-updated'); if (upd) upd.textContent = formatDateTime(car.updatedAt, true);
   updateColorDot();
   updatePlaceInfo();
+}
+
+async function clearCurrentPlace() {
+  const car = archive.get(detailId);
+  if (!car) return;
+  const c = await ask({ title: 'Rimuovere il luogo?', message: 'Vengono tolti via, comune e punto GPS di questa auto, anche dalla cronologia e dagli altri dispositivi. Gli avvistamenti non cambiano.',
+    buttons: [{ label: 'Rimuovi', value: 'yes', role: 'danger' }, { label: 'Annulla', value: 'no' }] });
+  if (c !== 'yes') return;
+  archive.clearLocation(car.id);
+  await commit();
+  for (const f of ['place', 'address']) { const el = $(`[data-field="${f}"]`, $('#detail-body')); if (el) el.value = ''; }
+  updatePlaceInfo();
+  $('#place-status').textContent = 'Luogo rimosso.';
 }
 
 async function useCurrentLocation() {
@@ -1099,13 +1114,49 @@ function renderHome() {
   $('#home-status').textContent = home ? `Impostata${home.acc ? ` (±${home.acc} m)` : ''}` : 'Non impostata';
   $('#home-radius').value = String(home?.r || prefs.get('homeRadius', 150));
   $('#btn-home-remove').hidden = !home;
+  const n = home ? homeMatches(home) : null;
+  const total = n ? n.cars.length + n.sightings.length : 0;
+  $('#btn-home-clean').hidden = !total;
+  if (total) $('#btn-home-clean').textContent = `Togli il luogo da ${describeCount(n)} registrati vicino a casa`;
   $('#btn-home-set').textContent = home ? '🏠 Sono a casa: aggiorna la posizione' : '🏠 Sono a casa: imposta questa posizione';
 }
+/** Auto e avvistamenti con un punto GPS dentro la zona di casa. */
+function homeMatches(home) {
+  // Stessa regola del salvataggio: conta anche l'incertezza del punto (es. posizione del PC poco precisa).
+  const inZone = (lat, lon, acc) => typeof lat === 'number' && typeof lon === 'number' && isAtHome(home, lat, lon, acc || 0);
+  const cars = archive.activeCars().filter(c => inZone(c.lat, c.lon, c.acc));
+  const sightings = Object.values(archive.state.history)
+    .filter(e => e.field === 'sighting' && !e.deleted && archive.get(e.carId) && inZone(e.lat, e.lon, e.acc));
+  return { cars, sightings };
+}
+function describeCount({ cars, sightings }) {
+  const parts = [];
+  if (cars.length) parts.push(cars.length === 1 ? '1 auto' : `${cars.length} auto`);
+  if (sightings.length) parts.push(sightings.length === 1 ? '1 avvistamento' : `${sightings.length} avvistamenti`);
+  return parts.join(' e ');
+}
+$('#btn-home-clean').addEventListener('click', async () => {
+  const home = homeZone();
+  if (!home) return;
+  const n = homeMatches(home);
+  if (!n.cars.length && !n.sightings.length) { renderHome(); return; }
+  const c = await ask({ title: `Togliere il luogo da ${describeCount(n)}?`,
+    message: `Per ${describeCount(n)} con il punto GPS entro ${home.r} m da casa vengono tolti via, comune e coordinate, anche dalla cronologia e dagli altri dispositivi. Targhe, dati delle auto e date restano.`,
+    buttons: [{ label: 'Togli il luogo', value: 'yes', role: 'danger' }, { label: 'Annulla', value: 'no' }] });
+  if (c !== 'yes') return;
+  for (const car of n.cars) archive.clearLocation(car.id);
+  for (const e of n.sightings) archive.clearSightingLocation(e.id);
+  await commit();
+  $('#home-msg').textContent = `Luogo tolto da ${describeCount(n)}.`;
+  renderHome();
+});
+
 $('#home-radius').addEventListener('change', (e) => {
   const r = Number(e.target.value);
   prefs.set('homeRadius', r);
   const home = homeZone();
   if (home) prefs.set('home', { ...home, r });
+  renderHome();
 });
 $('#btn-home-set').addEventListener('click', async () => {
   const btn = $('#btn-home-set'), msg = $('#home-msg');
