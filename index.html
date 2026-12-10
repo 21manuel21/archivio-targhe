@@ -206,6 +206,19 @@
       </div>
       <p class="footnote">La targa si salva solo quando premi Invio, dopo il controllo del formato (AA 123 AA). Se è già in archivio viene registrato un nuovo avvistamento (data, ora e luogo). Il comune è calcolato sul dispositivo. Per la via vengono inviate a OpenStreetMap solo le coordinate del punto (nessun altro dato); se la disattivi, la posizione non lascia il dispositivo. La mappa usa anch'essa OpenStreetMap.</p>
 
+      <h2 class="section-label">Casa</h2>
+      <div class="group">
+        <div class="row-item"><span>Posizione di casa</span><span id="home-status">Non impostata</span></div>
+        <label class="row-item"><span>Zona esclusa</span>
+          <select id="home-radius">
+            <option value="50">50 m</option><option value="100">100 m</option><option value="150">150 m</option>
+            <option value="250">250 m</option><option value="500">500 m</option>
+          </select></label>
+        <button id="btn-home-set" class="row-btn" type="button">🏠 Sono a casa: imposta questa posizione</button>
+        <button id="btn-home-remove" class="row-btn danger" type="button" hidden>Rimuovi la posizione di casa</button>
+      </div>
+      <p class="footnote" id="home-msg">Le auto e gli avvistamenti registrati vicino a casa vengono salvati senza luogo: niente coordinate, via o comune, e nessuna richiesta a OpenStreetMap. La posizione di casa resta solo su questo dispositivo e non viene sincronizzata. Puoi sempre aggiungere il luogo a mano dalla scheda.</p>
+
       <p class="footnote center" id="version-info"></p>
     </div>
   </section>
